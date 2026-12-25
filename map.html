@@ -631,20 +631,19 @@ function handleGPSUpdate(pos) {
 
 function toggleNavigation() {
   const btn = $("btnStart");
-  if (isNavigating) {
-    isNavigating = false;
+if (isNavigating) {
+  isNavigating = false;
   if (watchId !== null) {
-      navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-    }
-    hasInitialGPSFix = false;
-    }
-    btn.textContent = "▶ Bắt đầu giao";
-    btn.className = "btn-primary";
-    $("turnMain").textContent = "Đã tạm dừng";
-    $("gpsBadge").textContent = "GPS: Tắt";
-    return;
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
   }
+  hasInitialGPSFix = false;
+  btn.textContent = "▶ Bắt đầu giao";
+  btn.className = "btn-primary";
+  $("turnMain").textContent = "Đã tạm dừng";
+  $("gpsBadge").textContent = "GPS: Tắt";
+  return;
+}
 
   if (!navigator.geolocation) return alert("Điện thoại không hỗ trợ GPS");
 
