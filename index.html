@@ -655,44 +655,95 @@ function normalize(value) {
     .replace(/đ/g, "d");
 }
 
+function buildAddressCandidates(raw) {
+  const clean = String(raw || "").replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim();
+  if (!clean) return [];
+
+  const parts = clean.split(",").map(s => s.trim()).filter(Boolean);
+  const candidates = new Set([clean]);
+
+  if (parts.length >= 2) {
+    const noHouse = parts[0]
+      .replace(/^(số\s*\d+\s*|khu(\s*phố)?\s*[^,]+|thôn\s*[^,]+|tổ\s*[^,]+)/i, "")
+      .trim();
+    const alt = [noHouse, ...parts.slice(1)].filter(Boolean).join(", ");
+    if (alt) candidates.add(alt);
+    candidates.add(parts.slice(1).join(", "));
+  }
+  if (parts.length >= 3) {
+    candidates.add(parts.slice(-2).join(", "));
+  }
+
+  return [...candidates].map(c =>
+    normalize(c).includes("viet nam") ? c : `${c}, Việt Nam`
+  );
+}
+
 async function geocodeAddressVN(address) {
   const clean = String(address || "").trim();
   if (!clean) return null;
 
-  const cacheKey = "geo_cache_" + normalize(clean);
+  const cacheKey = "geo_cache_v2_" + normalize(clean);
   const cached = localStorage.getItem(cacheKey);
   if (cached) {
     try {
       const parsed = JSON.parse(cached);
       if (Number.isFinite(Number(parsed?.lat)) && Number.isFinite(Number(parsed?.lng))) {
-        return { lat: Number(parsed.lat), lng: Number(parsed.lng) };
+        return {
+          lat: Number(parsed.lat),
+          lng: Number(parsed.lng),
+          level: parsed.level || "cache"
+        };
       }
     } catch (_) {}
   }
 
-  const normalizedAddr = normalize(clean);
-  const query = encodeURIComponent(
-    normalizedAddr.includes("viet nam") ? clean : `${clean}, Việt Nam`
-  );
+  const candidates = buildAddressCandidates(clean);
+
+  for (let i = 0; i < candidates.length; i++) {
+    const q = encodeURIComponent(candidates[i]);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=${q}`,
+        { headers: { Accept: "application/json" } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length) {
+          const coords = {
+            lat: parseFloat(data[0].lat),
+            lng: parseFloat(data[0].lon),
+            level: i === 0 ? "exact" : "approx"
+          };
+          if (Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
+            localStorage.setItem(cacheKey, JSON.stringify(coords));
+            return coords;
+          }
+        }
+      }
+    } catch (_) {}
+    if (i < candidates.length - 1) {
+      await sleep(1100);
+    }
+  }
 
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=vn&q=${query}`,
-      { headers: { Accept: "application/json" } }
-    );
-    if (!res.ok) return null;
+    const q = encodeURIComponent(`${clean}, Việt Nam`);
+    const res = await fetch(`https://photon.komoot.io/api/?limit=1&q=${q}`);
+    if (res.ok) {
+      const data = await res.json();
+      const f = data?.features?.[0]?.geometry?.coordinates;
+      if (Array.isArray(f) && f.length >= 2) {
+        const coords = { lat: Number(f[1]), lng: Number(f[0]), level: "approx" };
+        if (Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
+          localStorage.setItem(cacheKey, JSON.stringify(coords));
+          return coords;
+        }
+      }
+    }
+  } catch (_) {}
 
-    const data = await res.json();
-    if (!Array.isArray(data) || !data.length) return null;
-
-    const coords = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-    if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return null;
-
-    localStorage.setItem(cacheKey, JSON.stringify(coords));
-    return coords;
-  } catch (_) {
-    return null;
-  }
+  return null;
 }
 
 function saveLocalCache() {
@@ -779,6 +830,11 @@ function orderHTML(o) {
       <p>📞 ${escapeHTML(o.phone)}</p>
       <p>💰 COD: ${money(o.cod)}</p>
       <p>📅 Ngày giao: ${escapeHTML(o.date)}</p>
+      <p>🌐 Tọa độ: ${
+        o.lat != null && o.lng != null && Number.isFinite(Number(o.lat)) && Number.isFinite(Number(o.lng))
+          ? `${Number(o.lat).toFixed(5)}, ${Number(o.lng).toFixed(5)}${o.geoLevel === "approx" ? " (gần đúng)" : ""}`
+          : "Chưa có"
+      }</p>
       <div class="actions">
         <button data-action="edit" data-code="${escapeHTML(o.code)}">✏️ Sửa</button>
         <button class="success" data-action="done" data-code="${escapeHTML(o.code)}">✅ Đã giao</button>
@@ -887,6 +943,7 @@ $("orderForm").addEventListener("submit", async function(e) {
     note: $("orderNote").value,
     lat,
     lng,
+    geoLevel: (lat != null && lng != null) ? (old.geoLevel || "exact") : "missing",
     geoStatus: (lat != null && lng != null) ? "ok" : "missing",
     updated: new Date().toISOString()
   };
@@ -960,7 +1017,12 @@ async function importExcel() {
 
     for (const row of rows) {
       const code = String(row.Ma_don ?? row["Mã đơn"] ?? "").trim();
-      const address = String(row.Dia_chi_day_du ?? row["Địa chỉ"] ?? "").trim();
+      const rawAddr = String(row.Dia_chi_day_du ?? row["Địa chỉ"] ?? "").trim();
+      const ward = String(row.Phuong_xa ?? row["Phường/Xã"] ?? "").trim();
+      const province = String(row.Tinh_thanh ?? row["Tỉnh/Thành"] ?? "").trim();
+      const address = [rawAddr, ward, province]
+        .filter((part, idx, arr) => part && !normalize(arr.slice(0, idx).join(" ")).includes(normalize(part)))
+        .join(", ");
       if (!code || !address) { invalid++; continue; }
       if (orders.some(o => o.code === code)) { duplicated++; continue; }
 
@@ -984,6 +1046,7 @@ async function importExcel() {
         note: String(row.Ghi_chu || ""),
         lat: hasCoordinates ? lat : (known?.lat ?? null),
         lng: hasCoordinates ? lng : (known?.lng ?? null),
+        geoLevel: hasCoordinates ? "exact" : (known ? (known.level || "cache") : "pending"),
         geoStatus: (hasCoordinates || known) ? "ok" : "pending",
         updated: ""
       };
@@ -997,7 +1060,7 @@ async function importExcel() {
     for (let i = 0; i < needGeocode.length; i++) {
       const item = needGeocode[i];
       const addrKey = normalize(item.address);
-      const cacheKey = "geo_cache_" + addrKey;
+      const cacheKey = "geo_cache_v2_" + addrKey;
       const hadCache = Boolean(localStorage.getItem(cacheKey));
 
       $("importMessage").textContent =
@@ -1007,6 +1070,7 @@ async function importExcel() {
       if (coords) {
         item.lat = coords.lat;
         item.lng = coords.lng;
+        item.geoLevel = coords.level || "exact";
         item.geoStatus = "ok";
         geocodedCount++;
 
