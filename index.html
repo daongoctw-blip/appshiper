@@ -97,7 +97,7 @@ h2 {
   margin: 8px 0 15px;
 }
 
-button {
+button, a.btn {
   border: none;
   padding: 11px 13px;
   border-radius: 9px;
@@ -105,9 +105,14 @@ button {
   background: #e2e8f0;
   color: #17263d;
   font-weight: bold;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
-button.primary {
+button.primary, a.btn.primary {
   background: #1769e0;
   color: white;
 }
@@ -150,7 +155,7 @@ label {
   margin: 12px 0;
 }
 
-.toolbar button {
+.toolbar button, .toolbar a.btn {
   flex: 1;
 }
 
@@ -338,7 +343,8 @@ dialog::backdrop {
     <p>Quản lý đơn hàng và theo dõi quá trình giao hàng.</p>
     <div class="toolbar">
       <button class="primary" onclick="showPage('orders')">📦 Quản lý đơn</button>
-      <button class="primary" onclick="showPage('mapPage')">🗺️ Xem bản đồ</button>
+      <button onclick="showPage('mapPage')">🗺️ Xem bản đồ</button>
+      <a class="btn primary" href="./map.html">📡 Mở Bản Đồ Live</a>
     </div>
   </div>
 
@@ -392,6 +398,7 @@ dialog::backdrop {
     <div class="toolbar">
       <button class="primary" onclick="getGPS()">📍 Vị trí của tôi</button>
       <button onclick="findNearest()">🚚 Điểm gần nhất</button>
+      <a class="btn primary" href="./map.html">📡 Mở Bản Đồ Live</a>
     </div>
 
     <div id="map"></div>
@@ -501,14 +508,14 @@ dialog::backdrop {
     writeBatch
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  // DÁN FIREBASE CONFIG CỦA BẠN VÀO ĐÂY
   const firebaseConfig = {
-    apiKey: "DAN_API_KEY_CUA_BAN",
-    authDomain: "TEN_PROJECT.firebaseapp.com",
-    projectId: "TEN_PROJECT",
-    storageBucket: "TEN_PROJECT.appspot.com",
-    messagingSenderId: "123456789",
-    appId: "1:123456789:web:abcdef"
+    apiKey: "AIzaSyCrasx1jGkXoGxsj_Z5KqIkJ6tjppUfYWM",
+    authDomain: "supperspeed-c654e.firebaseapp.com",
+    projectId: "supperspeed-c654e",
+    storageBucket: "supperspeed-c654e.firebasestorage.app",
+    messagingSenderId: "165252592855",
+    appId: "1:165252592855:web:52c11bea59666760d1ec92",
+    measurementId: "G-0QVHJP63FQ"
   };
 
   const app = initializeApp(firebaseConfig);
