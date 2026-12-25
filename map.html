@@ -359,6 +359,17 @@ let spokenSteps = new Set();
 let arrivalAlertedCode = null;
 let lastRouteFetch = 0;
 let lastCloudPush = 0;
+  let hasInitialGPSFix = false;
+
+function refreshNearestOnStart() {
+  const nearest = pickNearestOrder();
+  if (!nearest) return;
+  activeOrder = nearest;
+  arrivalAlertedCode = null;
+  spokenSteps.clear();
+  updateDestinationMarker();
+  if (currentGPS) fetchRoute();
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -574,10 +585,12 @@ function handleGPSUpdate(pos) {
     window.fbSimple.pushLiveLocation(currentGPS);
   }
 
-  if (!activeOrder) {
-    activeOrder = pickNearestOrder();
-    updateDestinationMarker();
-  }
+ if (!hasInitialGPSFix) {
+  hasInitialGPSFix = true;
+  refreshNearestOnStart();
+} else if (!activeOrder) {
+  refreshNearestOnStart();
+}
   if (!activeOrder) return;
 
   const dest = getCoords(activeOrder);
@@ -620,9 +633,11 @@ function toggleNavigation() {
   const btn = $("btnStart");
   if (isNavigating) {
     isNavigating = false;
-    if (watchId !== null) {
+  if (watchId !== null) {
       navigator.geolocation.clearWatch(watchId);
       watchId = null;
+    }
+    hasInitialGPSFix = false;
     }
     btn.textContent = "▶ Bắt đầu giao";
     btn.className = "btn-primary";
