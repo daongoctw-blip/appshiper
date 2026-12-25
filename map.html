@@ -359,7 +359,7 @@ let spokenSteps = new Set();
 let arrivalAlertedCode = null;
 let lastRouteFetch = 0;
 let lastCloudPush = 0;
-  let hasInitialGPSFix = false;
+let hasInitialGPSFix = false;
 
 function refreshNearestOnStart() {
   const nearest = pickNearestOrder();
@@ -380,11 +380,21 @@ try {
 
 // Khởi tạo bản đồ tối giản (dễ nhìn khi đi xe)
 const map = L.map("map", { zoomControl: false }).setView([21.03, 106.77], 15);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-  subdomains: "abcd",
+const baseLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
   maxZoom: 19,
-  attribution: "© OpenStreetMap contributors © CARTO"
+  attribution: "© Esri"
 }).addTo(map);
+
+let switchedToOSM = false;
+baseLayer.on("tileerror", () => {
+  if (switchedToOSM) return;
+  switchedToOSM = true;
+  map.removeLayer(baseLayer);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "© OpenStreetMap contributors"
+  }).addTo(map);
+});
 
 let vehicleMarker = null;
 let destMarker = null;
@@ -587,12 +597,12 @@ function handleGPSUpdate(pos) {
     window.fbSimple.pushLiveLocation(currentGPS);
   }
 
- if (!hasInitialGPSFix) {
-  hasInitialGPSFix = true;
-  refreshNearestOnStart();
-} else if (!activeOrder) {
-  refreshNearestOnStart();
-}
+  if (!hasInitialGPSFix) {
+    hasInitialGPSFix = true;
+    refreshNearestOnStart();
+  } else if (!activeOrder) {
+    refreshNearestOnStart();
+  }
   if (!activeOrder) return;
 
   const dest = getCoords(activeOrder);
@@ -633,19 +643,19 @@ function handleGPSUpdate(pos) {
 
 function toggleNavigation() {
   const btn = $("btnStart");
-if (isNavigating) {
-  isNavigating = false;
-  if (watchId !== null) {
-    navigator.geolocation.clearWatch(watchId);
-    watchId = null;
+  if (isNavigating) {
+    isNavigating = false;
+    if (watchId !== null) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    hasInitialGPSFix = false;
+    btn.textContent = "▶ Bắt đầu giao";
+    btn.className = "btn-primary";
+    $("turnMain").textContent = "Đã tạm dừng";
+    $("gpsBadge").textContent = "GPS: Tắt";
+    return;
   }
-  hasInitialGPSFix = false;
-  btn.textContent = "▶ Bắt đầu giao";
-  btn.className = "btn-primary";
-  $("turnMain").textContent = "Đã tạm dừng";
-  $("gpsBadge").textContent = "GPS: Tắt";
-  return;
-}
 
   if (!navigator.geolocation) return alert("Điện thoại không hỗ trợ GPS");
 
