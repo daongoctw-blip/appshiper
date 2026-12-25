@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1769e0">
+<title>Bản Đồ Giao Hàng Realtime</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f1f5f9;
+  color: #17263d;
+}
+
+header {
+  background: #1769e0;
+  color: white;
+  padding: 14px 15px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 19px;
+}
+
+header p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: .92;
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+main {
+  max-width: 1180px;
+  margin: auto;
+  padding: 12px;
+}
+
+.card {
+  background: white;
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 2px 8px #0000000d;
+  margin-bottom: 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+button, a.btn {
+  border: none;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: bold;
+  cursor: pointer;
+  background: #e2e8f0;
+  color: #17263d;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+button.primary {
+  background: #1769e0;
+  color: white;
+}
+
+button.success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+button.warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+button.danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+button.active-toggle {
+  outline: 2px solid #0f172a;
+}
+
+#map {
+  width: 100%;
+  height: 62vh;
+  min-height: 360px;
+  border-radius: 12px;
+  background: #cbd5e1;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.pill {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: #475569;
+  margin-top: 8px;
+}
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.order-popup a.btn,
+.order-popup button {
+  padding: 6px 9px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🗺️ Bản Đồ Giao Hàng Realtime</h1>
+    <p id="authInfo">Đang kiểm tra đăng nhập Firebase...</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn" href="./index.html">⬅️ Về danh sách đơn</a>
+    <button id="btnLogin" class="success" onclick="loginGoogle()">Đăng nhập Google</button>
+    <button id="btnLogout" class="danger" onclick="logoutGoogle()" style="display:none;">Đăng xuất</button>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="toolbar">
+      <button id="btnWatch" class="primary" onclick="toggleWatch()">📡 Bật bám xe</button>
+      <button id="btnCenter" onclick="toggleAutoCenter()">🎯 Tự căn giữa: BẬT</button>
+      <button id="btnShare" onclick="toggleCloudShare()">☁️ Đẩy vị trí lên cloud: TẮT</button>
+      <button class="warning" onclick="findNearest()">🚚 Điểm gần nhất</button>
+      <select id="statusFilter" onchange="renderMarkers()" style="padding:9px 10px;border-radius:9px;border:1px solid #cbd5e1;">
+        <option value="active">Đang cần giao (Chưa giao + Hẹn lại)</option>
+        <option value="all">Tất cả đơn có tọa độ</option>
+        <option value="Chua giao">Chưa giao</option>
+        <option value="Hen giao lai">Hẹn giao lại</option>
+        <option value="Da giao">Đã giao</option>
+        <option value="Huy don">Hủy đơn</option>
+      </select>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="legend">
+      <span><i class="dot" style="background:#1769e0;"></i>Vị trí xe</span>
+      <span><i class="dot" style="background:#f59e0b;"></i>Chưa giao</span>
+      <span><i class="dot" style="background:#8b5cf6;"></i>Hẹn giao lại</span>
+      <span><i class="dot" style="background:#16a34a;"></i>Đã giao</span>
+      <span><i class="dot" style="background:#dc2626;"></i>Hủy đơn</span>
+    </div>
+
+    <div class="meta">
+      <div class="pill" id="gpsStatus">GPS: Chưa bật</div>
+      <div class="pill" id="nearestStatus">Điểm gần nhất: Chưa tính</div>
+      <div class="pill" id="countStatus">Đơn trên bản đồ: 0</div>
+    </div>
+  </div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
+    getFirestore, collection, doc, setDoc, onSnapshot
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // DÁN CÙNG firebaseConfig VỚI FILE CHÍNH
+  const firebaseConfig = {
+    apiKey: "DAN_API_KEY_CUA_BAN",
+    authDomain: "TEN_PROJECT.firebaseapp.com",
+    projectId: "TEN_PROJECT",
+    storageBucket: "TEN_PROJECT.appspot.com",
+    messagingSenderId: "123456789",
+    appId: "1:123456789:web:abcdef"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const provider = new GoogleAuthProvider();
+
+  let uid = null;
+  let unsubOrders = null;
+  let unsubPlaces = null;
+
+  const docIdOf = (val) => String(val ?? "").replace(/[\/.#$[\]]/g, "_").slice(0, 150) || "empty";
+
+  window.loginGoogle = () => signInWithPopup(auth, provider).catch(e => alert(e.message));
+  window.logoutGoogle = () => signOut(auth).catch(e => alert(e.message));
+
+  window.fbMap = {
+    isReady: () => Boolean(uid),
+    async saveOrderCoords(order, coords) {
+      if (!uid) return;
+      await setDoc(doc(db, "users", uid, "orders", docIdOf(order.code)), {
+        ...order,
+        lat: coords.lat,
+        lng: coords.lng,
+        updated: new Date().toISOString()
+      });
+    },
+    async savePlace(key, placeData) {
+      if (!uid) return;
+      await setDoc(doc(db, "users", uid, "saved_places", docIdOf(key)), placeData);
+    },
+    async pushLiveLocation(coords, heading, speed) {
+      if (!uid) return;
+      await setDoc(doc(db, "users", uid, "live_location", "current"), {
+        lat: coords.lat,
+        lng: coords.lng,
+        accuracy: coords.accuracy ?? null,
+        heading: heading ?? null,
+        speed: speed ?? null,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    }
+  };
+
+  onAuthStateChanged(auth, (user) => {
+    if (unsubOrders) { unsubOrders(); unsubOrders = null; }
+    if (unsubPlaces) { unsubPlaces(); unsubPlaces = null; }
+
+    const btnLogin = document.getElementById("btnLogin");
+    const btnLogout = document.getElementById("btnLogout");
+    const authInfo = document.getElementById("authInfo");
+
+    if (!user) {
+      uid = null;
+      btnLogin.style.display = "inline-flex";
+      btnLogout.style.display = "none";
+      authInfo.textContent = "Chưa đăng nhập Google (đang đọc cache cục bộ nếu có)";
+      return;
+    }
+
+    uid = user.uid;
+    btnLogin.style.display = "none";
+    btnLogout.style.display = "inline-flex";
+    authInfo.textContent = "Đã kết nối Firestore: " + (user.email || user.uid);
+
+    unsubOrders = onSnapshot(collection(db, "users", uid, "orders"), (snap) => {
+      const list = [];
+      snap.forEach(d => list.push(d.data()));
+      window.setMapOrders(list);
+    });
+
+    unsubPlaces = onSnapshot(collection(db, "users", uid, "saved_places"), (snap) => {
+      const obj = {};
+      snap.forEach(d => {
+        const data = d.data();
+        obj[data.key || d.id] = data;
+      });
+      window.setMapPlaces(obj);
+    });
+  });
+</script>
+
+<script>
+const ORDER_KEY = "delivery_orders_v1";
+const LOCATION_KEY = "delivery_locations_v1";
+
+const statusColors = {
+  "Chua giao": "#f59e0b",
+  "Hen giao lai": "#8b5cf6",
+  "Da giao": "#16a34a",
+  "Huy don": "#dc2626"
+};
+
+let orders = [];
+let savedPlaces = {};
+let watchId = null;
+let autoCenter = true;
+let shareCloud = false;
+let lastCloudPush = 0;
+let currentGPS = null;
+
+const map = L.map("map").setView([21.03, 106.77], 12);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+
+const markerLayer = L.layerGroup().addTo(map);
+let vehicleMarker = null;
+let accuracyCircle = null;
+let routeLine = null;
+
+const $ = (id) => document.getElementById(id);
+
+try {
+  orders = JSON.parse(localStorage.getItem(ORDER_KEY) || "[]");
+  savedPlaces = JSON.parse(localStorage.getItem(LOCATION_KEY) || "{}");
+} catch (_) {}
+
+function normalize(v) {
+  return String(v ?? "").trim().toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+}
+
+function escapeHTML(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function getCoords(order) {
+  if (order.lat != null && order.lng != null && Number.isFinite(Number(order.lat)) && Number.isFinite(Number(order.lng))) {
+    return { lat: Number(order.lat), lng: Number(order.lng) };
+  }
+  return savedPlaces[normalize(order.address)] || null;
+}
+
+window.setMapOrders = function(list) {
+  orders = Array.isArray(list) ? list : [];
+  localStorage.setItem(ORDER_KEY, JSON.stringify(orders));
+  renderMarkers();
+};
+
+window.setMapPlaces = function(obj) {
+  savedPlaces = obj && typeof obj === "object" ? obj : {};
+  localStorage.setItem(LOCATION_KEY, JSON.stringify(savedPlaces));
+  renderMarkers();
+};
+
+function renderMarkers() {
+  markerLayer.clearLayers();
+  const filter = $("statusFilter").value;
+  let count = 0;
+
+  orders.forEach(order => {
+    const match =
+      filter === "all" ||
+      (filter === "active" && (order.status === "Chua giao" || order.status === "Hen giao lai")) ||
+      order.status === filter;
+    if (!match) return;
+
+    const p = getCoords(order);
+    if (!p) return;
+    count++;
+
+    const color = statusColors[order.status] || "#1769e0";
+    const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+
+    const popup = `
+      <div class="order-popup">
+        <b>${escapeHTML(order.code)}</b> - ${escapeHTML(order.name || "")}<br>
+        ${escapeHTML(order.address)}<br>
+        <a class="btn primary" target="_blank" rel="noopener" href="${gmapsUrl}">🧭 Dẫn đường</a>
+        <button onclick="pinOrderHere('${escapeHTML(order.code)}')">📍 Ghi GPS xe cho đơn</button>
+      </div>
+    `;
+
+    L.circleMarker([p.lat, p.lng], {
+      radius: 9,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: color,
+      fillOpacity: 0.95
+    }).bindPopup(popup).addTo(markerLayer);
+  });
+
+  $("countStatus").textContent = "Đơn trên bản đồ: " + count;
+}
+
+function updateVehicleLayer(coords) {
+  const pos = [coords.lat, coords.lng];
+  if (!vehicleMarker) {
+    vehicleMarker = L.circleMarker(pos, {
+      radius: 10, color: "#fff", weight: 3, fillColor: "#1769e0", fillOpacity: 1
+    }).bindPopup("Vị trí xe hiện tại").addTo(map);
+  } else {
+    vehicleMarker.setLatLng(pos);
+  }
+
+  if (coords.accuracy) {
+    if (!accuracyCircle) {
+      accuracyCircle = L.circle(pos, { radius: coords.accuracy, color: "#1769e0", weight: 1, fillOpacity: 0.12 }).addTo(map);
+    } else {
+      accuracyCircle.setLatLng(pos).setRadius(coords.accuracy);
+    }
+  }
+  if (autoCenter) map.setView(pos, Math.max(map.getZoom(), 15));
+}
+
+function toggleWatch() {
+  const btn = $("btnWatch");
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    btn.textContent = "📡 Bật bám xe";
+    btn.classList.remove("active-toggle");
+    $("gpsStatus").textContent = "GPS: Đã tắt bám xe";
+    return;
+  }
+
+  if (!navigator.geolocation) return alert("Thiết bị không hỗ trợ GPS");
+
+  watchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      currentGPS = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy
+      };
+      updateVehicleLayer(currentGPS);
+      const speedKmh = pos.coords.speed ? (pos.coords.speed * 3.6).toFixed(1) : "0.0";
+      $("gpsStatus").textContent = `GPS: ${currentGPS.lat.toFixed(6)}, ${currentGPS.lng.toFixed(6)} (${speedKmh} km/h)`;
+
+      if (shareCloud && window.fbMap?.isReady() && Date.now() - lastCloudPush > 5000) {
+        lastCloudPush = Date.now();
+        await window.fbMap.pushLiveLocation(currentGPS, pos.coords.heading, pos.coords.speed);
+      }
+    },
+    (err) => {
+      $("gpsStatus").textContent = "Lỗi GPS: " + err.message;
+    },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+  );
+
+  btn.textContent = "⏹ Tắt bám xe";
+  btn.classList.add("active-toggle");
+  $("gpsStatus").textContent = "GPS: Đang bám xe...";
+}
+
+function toggleAutoCenter() {
+  autoCenter = !autoCenter;
+  $("btnCenter").textContent = "🎯 Tự căn giữa: " + (autoCenter ? "BẬT" : "TẮT");
+}
+
+function toggleCloudShare() {
+  shareCloud = !shareCloud;
+  const btn = $("btnShare");
+  btn.textContent = "☁️ Đẩy vị trí lên cloud: " + (shareCloud ? "BẬT" : "TẮT");
+  btn.classList.toggle("success", shareCloud);
+}
+
+window.pinOrderHere = async function(code) {
+  if (!currentGPS) return alert("Hãy bật bám xe để có tọa độ GPS trước.");
+  const order = orders.find(o => o.code === code);
+  if (!order) return;
+  if (!confirm(`Ghi tọa độ GPS hiện tại cho đơn ${code}?`)) return;
+
+  const key = normalize(order.address);
+  const placeData = { key, address: order.address, lat: currentGPS.lat, lng: currentGPS.lng, updated: new Date().toISOString() };
+  savedPlaces[key] = placeData;
+  order.lat = currentGPS.lat;
+  order.lng = currentGPS.lng;
+
+  localStorage.setItem(ORDER_KEY, JSON.stringify(orders));
+  localStorage.setItem(LOCATION_KEY, JSON.stringify(savedPlaces));
+
+  if (window.fbMap?.isReady()) {
+    await window.fbMap.savePlace(key, placeData);
+    await window.fbMap.saveOrderCoords(order, currentGPS);
+  }
+  renderMarkers();
+  alert("Đã lưu tọa độ cho đơn " + code);
+};
+
+function findNearest() {
+  if (!currentGPS) {
+    $("nearestStatus").textContent = "Điểm gần nhất: Hãy bật bám xe trước.";
+    return;
+  }
+
+  const candidates = orders
+    .filter(o => o.status === "Chua giao" || o.status === "Hen giao lai")
+    .map(o => {
+      const p = getCoords(o);
+      if (!p) return null;
+      const dLat = (p.lat - currentGPS.lat) * 111;
+      const dLng = (p.lng - currentGPS.lng) * 111 * Math.cos(currentGPS.lat * Math.PI / 180);
+      return { order: o, p, dist: Math.hypot(dLat, dLng) };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.dist - b.dist);
+
+  if (!candidates.length) {
+    $("nearestStatus").textContent = "Điểm gần nhất: Không có đơn cần giao nào có tọa độ.";
+    return;
+  }
+
+  const best = candidates[0];
+  $("nearestStatus").textContent = `Điểm gần nhất: ${best.order.code} (~${best.dist.toFixed(2)} km chim bay)`;
+
+  const pts = [[currentGPS.lat, currentGPS.lng], [best.p.lat, best.p.lng]];
+  if (!routeLine) {
+    routeLine = L.polyline(pts, { color: "#1769e0", dashArray: "6 6", weight: 3 }).addTo(map);
+  } else {
+    routeLine.setLatLngs(pts);
+  }
+  map.fitBounds(pts, { padding: [40, 40] });
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && watchId !== null) {
+    toggleWatch();
+  }
+});
+
+renderMarkers();
+</script>
+</body>
+</html>
